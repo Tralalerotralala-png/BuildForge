@@ -32,3 +32,7 @@ For generic Android profiles, enable **Strict dependency fingerprints** to hash 
 CI uses pinned `requirements-build.txt` dependencies and produces a portable ZIP, installer, checksums and build metadata. Archive normalization does not guarantee identical frozen binaries across runner images. Candidates remain unsigned unless separately verified; see [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 MIT license; third-party components retain their licenses. Design references: [Ninja](https://ninja-build.org/manual.html), [CMake](https://cmake.org/cmake/help/latest/prop_gbl/JOB_POOLS.html), [ccache](https://ccache.dev/), [sccache](https://github.com/mozilla/sccache), [psutil](https://psutil.readthedocs.io/).
+
+## Support
+
+If you find my open-source tools and projects useful, you can support ongoing development on [Ko-fi](https://ko-fi.com/jukenews). Donations are completely optional and never required.
