@@ -17,9 +17,21 @@ from pipeline import (
     extract_compiler_diagnostics,
     verify_android_apk_elfs,
 )
+import pipeline as pipeline_module
 
 
 class PipelineTests(unittest.TestCase):
+    def test_find_exe_rejects_path_entries_outside_trusted_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake = root / 'tool'
+            fake.write_text('not executable', encoding='utf-8')
+            with patch.object(pipeline_module.shutil, 'which', return_value=str(fake)):
+                self.assertIsNone(pipeline_module._find_exe('tool'))
+                self.assertEqual(
+                    pipeline_module._find_exe('tool', [root]), str(fake.resolve())
+                )
+
     def test_detect_toolchains_and_diagnostics(self):
         info = detect_toolchains()
         self.assertIn("hardware", info)

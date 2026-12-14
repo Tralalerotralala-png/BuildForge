@@ -68,15 +68,44 @@ def detect_ndk_paths() -> list[Path]:
 
 
 def _find_exe(name: str, extra_dirs: list[Path] | None = None) -> str | None:
+    roots = [Path(d).resolve() for d in (extra_dirs or []) if Path(d).is_dir()]
+    if os.name == 'nt':
+        roots.extend([
+            Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32',
+            Path(sys.executable).resolve().parent,
+        ])
+    else:
+        roots.extend([
+            Path('/usr/bin'),
+            Path('/usr/local/bin'),
+            Path('/usr/local/swift/usr/bin'),
+            Path(sys.executable).resolve().parent,
+        ])
+
+    def trusted(candidate: str | Path) -> str | None:
+        try:
+            resolved = Path(candidate).resolve(strict=True)
+        except OSError:
+            return None
+        if not resolved.is_file():
+            return None
+        if any(resolved == root or root in resolved.parents for root in roots):
+            return str(resolved)
+        return None
+
     found = shutil.which(name)
     if found:
-        return found
+        safe = trusted(found)
+        if safe:
+            return safe
     for d in extra_dirs or []:
         if not d.is_dir():
             continue
         for cand in (d / name, d / f"{name}.exe", d / f"{name}.bat", d / f"{name}.cmd"):
             if cand.is_file():
-                return str(cand)
+                safe = trusted(cand)
+                if safe:
+                    return safe
     return None
 
 
