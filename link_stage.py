@@ -157,6 +157,8 @@ def link(c, out, compiler, flags, entries, registry=None, notify=None):
     response_created = False
     args = [
         str(compiler),
+        # Resolving the NDK clang++ symlink must not drop C++ runtime linkage.
+        '--driver-mode=g++',
         *[f for f in flags if f.startswith(('--target=', '--sysroot=', '-stdlib='))],
         *linker_flags,
         *page_size_flags(c),
