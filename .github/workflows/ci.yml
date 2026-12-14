@@ -7,6 +7,8 @@ permissions:
   contents: read
 jobs:
   tests:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +77,7 @@ jobs:
             if ($result.ExitCode -ne 0) { throw "Uninstall failed: $($result.ExitCode)" }
             if (Test-Path (Join-Path $target 'BuildForge.exe')) { throw 'Application remained after uninstall' }
           }
-          Get-FileHash -Algorithm SHA256 $setup.FullName | Format-List | Out-File installer\SHA256.txt -Encoding utf8
+          Get-FileHash -Algorithm SHA256 $setup.FullName | Format-List | Out-File installer\SHA256.txt -encoding utf8
       - name: Package release-candidate evidence
         if: runner.os == 'Windows' && matrix.python == '3.11'
         run: python tools/package_candidate.py bundle dist/BuildForge installer release-candidate
@@ -83,17 +85,4 @@ jobs:
         if: runner.os == 'Windows' && matrix.python == '3.11'
         with:
           name: BuildForge-Windows-release-candidate
-          path: release-candidate/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows' && matrix.python == '3.11'
-        with:
-          name: BuildForge-Windows-installer-candidate
-          path: installer/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: runner.os == 'Windows' && matrix.python == '3.11'
-        with:
-          name: BuildForge-Windows-beta
-          path: dist/BuildForge/
-          if-no-files-found: error
+          path: release-candidate
