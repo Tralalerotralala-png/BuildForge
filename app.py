@@ -1,6 +1,7 @@
 """BuildForge ARM64/x86-64 desktop workbench. No third-party Python packages required."""
 import ctypes
 import json
+import logging
 import os
 import queue
 import shutil
@@ -16,10 +17,12 @@ from cache_compat import GIB, atomic_json, available_ram
 from pipeline import detect_ndk_paths, detect_toolchains
 from recovery import inventory, recover
 from resource_control import hardware
+from state_io import load_json
 from targeting import format_overrides, parse_overrides
 
 HOME = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'BuildForgeARM64'
 BASE = Path(__file__).resolve().parent
+_LOG = logging.getLogger(__name__)
 
 
 def discover_ndk():
@@ -96,21 +99,22 @@ class App:
         HOME.mkdir(parents=True, exist_ok=True)
         self.profiles_path = HOME / 'profiles.json'
         self.state_path = HOME / 'state.json'
-        self.profiles = {}
-        try:
-            loaded = json.loads(self.profiles_path.read_text(encoding='utf-8'))
-            if isinstance(loaded, dict):
-                self.profiles = loaded
-        except (OSError, ValueError):
-            pass
+        self.profiles = load_json(
+            self.profiles_path,
+            {},
+            label='profile state',
+            validate=lambda value: isinstance(value, dict),
+        )
         self.profiles[defaults()['name']] = defaults()
         initial_name = defaults()['name']
-        try:
-            state = json.loads(self.state_path.read_text(encoding='utf-8'))
-            if isinstance(state, dict) and state.get('last_profile') in self.profiles:
-                initial_name = state['last_profile']
-        except (OSError, ValueError):
-            pass
+        state = load_json(
+            self.state_path,
+            {},
+            label='last-profile state',
+            validate=lambda value: isinstance(value, dict),
+        )
+        if state.get('last_profile') in self.profiles:
+            initial_name = state['last_profile']
         self.v = {}
         self.status = tk.StringVar(value='Ready. Choose a profile or configure a new project.')
         self.progress = tk.DoubleVar()
@@ -459,7 +463,7 @@ class App:
         try:
             atomic_json(self.state_path, {'last_profile': profile_name})
         except OSError:
-            pass
+            _LOG.warning('Could not save last-profile state to %s', self.state_path, exc_info=True)
 
     def get(self):
         return dict(

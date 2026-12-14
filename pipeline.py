@@ -20,6 +20,7 @@ from typing import Any, Callable
 from cache_compat import GIB, atomic_json, available_ram, digest
 from elf_compat import compatible_page_sizes
 from resource_control import Budget, hardware
+from state_io import load_json
 
 
 _DIAG_RE = re.compile(
@@ -307,15 +308,13 @@ class PipelineRunner:
         return True
 
     def _load_state(self) -> dict[str, Any]:
-        if not self.state_path.is_file():
-            return {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
-        try:
-            data = json.loads(self.state_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and isinstance(data.get("stages"), dict):
-                return data
-        except (OSError, ValueError):
-            pass
-        return {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
+        fallback = {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
+        return load_json(
+            self.state_path,
+            fallback,
+            label='pipeline state',
+            validate=lambda value: isinstance(value, dict) and isinstance(value.get('stages'), dict),
+        )
 
     def _recommended_workers(self, stage: PipelineStage) -> int:
         if not stage.parallel:
