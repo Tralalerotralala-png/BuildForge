@@ -15,6 +15,21 @@ from cache_compat import GIB, digest
 
 
 class LinkResponseTests(unittest.TestCase):
+    def test_resolved_clang_retains_cpp_driver_mode(self):
+        # An NDK clang++ symlink can resolve to a versioned clang binary.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d).resolve()
+            (out / 'objects.rsp').write_text('', encoding='utf-8')
+            for freestanding in (False, True):
+                with self.subTest(freestanding=freestanding), patch('link_stage.subprocess.Popen') as popen:
+                    popen.return_value.__enter__.return_value.wait.return_value = 1
+                    link_stage.link({'link': True, 'freestanding': freestanding}, out,
+                                    out / 'clang-18', ['-stdlib=libc++'], [])
+                    args = popen.call_args.args[0]
+                    self.assertEqual(args[0], str(out / 'clang-18'))
+                    self.assertIn('--driver-mode=g++', args)
+                    self.assertEqual('-nostdlib' in args, freestanding)
+
     def test_response_text_checks_names(self):
         with tempfile.TemporaryDirectory(prefix='forge space ') as d:
             out = Path(d).resolve()

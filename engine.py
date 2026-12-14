@@ -5,6 +5,7 @@ import concurrent.futures as cf
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -32,6 +33,33 @@ from targeting import fingerprint, flags_for, overrides_for
 
 def event(kind, **fields):
     print(json.dumps({'event': kind, **fields}, ensure_ascii=True), flush=True)
+
+
+def _validated_toolchain_file(path: Path, ndk: Path, label: str) -> Path:
+    """Resolve a toolchain file and reject paths outside trusted roots.
+
+    NDK test fixtures sometimes use a symlink to the host compiler. Such a
+    target is accepted only when it is the same executable returned by the
+    host PATH; arbitrary symlink targets are rejected.
+    """
+    try:
+        resolved = path.resolve(strict=True)
+        ndk_root = ndk.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f'{label} is not a readable regular file.') from exc
+    if not resolved.is_file():
+        raise ValueError(f'{label} is not a regular file.')
+    if ndk_root == resolved or ndk_root not in resolved.parents:
+        path_hit = shutil.which(path.name)
+        if not path_hit:
+            raise ValueError(f'{label} resolves outside the selected NDK.')
+        try:
+            path_target = Path(path_hit).resolve(strict=True)
+        except OSError as exc:
+            raise ValueError(f'{label} resolves outside the selected NDK.') from exc
+        if path_target != resolved:
+            raise ValueError(f'{label} resolves outside the selected NDK.')
+    return resolved
 
 
 def _read_log_tail(log_path: Path, max_chars: int = 400) -> str | None:
@@ -100,9 +128,16 @@ def plan(c):
         else 'darwin-x86_64'
     )
     tool = ndk / 'toolchains' / 'llvm' / 'prebuilt' / host
-    compiler = tool / 'bin' / ('clang++.exe' if os.name == 'nt' else 'clang++')
+    compiler = _validated_toolchain_file(
+        tool / 'bin' / ('clang++.exe' if os.name == 'nt' else 'clang++'), ndk, 'NDK compiler'
+    )
     sysroot = tool / 'sysroot'
-    if not compiler.is_file() or not sysroot.is_dir():
+    try:
+        sysroot_root = sysroot.resolve(strict=True)
+        ndk_root = ndk.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError('NDK compiler/sysroot not found.') from exc
+    if not sysroot_root.is_dir() or (sysroot_root != ndk_root and ndk_root not in sysroot_root.parents):
         raise ValueError('NDK compiler/sysroot not found.')
     api = int(c['api'])
     opt = str(c['opt'])

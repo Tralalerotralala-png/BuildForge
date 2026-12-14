@@ -20,6 +20,7 @@ from typing import Any, Callable
 from cache_compat import GIB, atomic_json, available_ram, digest
 from elf_compat import compatible_page_sizes
 from resource_control import Budget, hardware
+from state_io import load_json
 
 
 _DIAG_RE = re.compile(
@@ -67,15 +68,44 @@ def detect_ndk_paths() -> list[Path]:
 
 
 def _find_exe(name: str, extra_dirs: list[Path] | None = None) -> str | None:
+    roots = [Path(d).resolve() for d in (extra_dirs or []) if Path(d).is_dir()]
+    if os.name == 'nt':
+        roots.extend([
+            Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32',
+            Path(sys.executable).resolve().parent,
+        ])
+    else:
+        roots.extend([
+            Path('/usr/bin'),
+            Path('/usr/local/bin'),
+            Path('/usr/local/swift/usr/bin'),
+            Path(sys.executable).resolve().parent,
+        ])
+
+    def trusted(candidate: str | Path) -> str | None:
+        try:
+            resolved = Path(candidate).resolve(strict=True)
+        except OSError:
+            return None
+        if not resolved.is_file():
+            return None
+        if any(resolved == root or root in resolved.parents for root in roots):
+            return str(resolved)
+        return None
+
     found = shutil.which(name)
     if found:
-        return found
+        safe = trusted(found)
+        if safe:
+            return safe
     for d in extra_dirs or []:
         if not d.is_dir():
             continue
         for cand in (d / name, d / f"{name}.exe", d / f"{name}.bat", d / f"{name}.cmd"):
             if cand.is_file():
-                return str(cand)
+                safe = trusted(cand)
+                if safe:
+                    return safe
     return None
 
 
@@ -307,15 +337,13 @@ class PipelineRunner:
         return True
 
     def _load_state(self) -> dict[str, Any]:
-        if not self.state_path.is_file():
-            return {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
-        try:
-            data = json.loads(self.state_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and isinstance(data.get("stages"), dict):
-                return data
-        except (OSError, ValueError):
-            pass
-        return {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
+        fallback = {"schema": 1, "pipeline": self.pipeline_name, "stages": {}}
+        return load_json(
+            self.state_path,
+            fallback,
+            label='pipeline state',
+            validate=lambda value: isinstance(value, dict) and isinstance(value.get('stages'), dict),
+        )
 
     def _recommended_workers(self, stage: PipelineStage) -> int:
         if not stage.parallel:
